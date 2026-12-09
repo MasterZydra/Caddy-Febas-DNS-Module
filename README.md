@@ -1,1 +1,58 @@
-# Caddy-Febas-DNS-Module
+# Caddy DNS provider for Febas
+
+Dieses Caddy-Modul löst ACME-DNS-01-Challenges über die
+[Febas DNS-API](https://www.febas.de/doku/api/). Es unterstützt ausschließlich
+TXT-Einträge. Caddy übernimmt die Propagationsprüfung und das Cleanup.
+
+## Voraussetzungen
+
+- Die Domain muss die Febas-Nameserver verwenden.
+- Febas-Kunden-ID und **API-Token** (nicht Bestell-Token).
+- Febas erlaubt höchstens 60 `add`- und `delete`-Aufrufe pro Stunde.
+  Das Modul wiederholt fehlgeschlagene Anfragen nicht automatisch; auch andere
+  Anwendungen mit demselben Konto können das Limit verbrauchen.
+
+## Docker
+
+Das Image aus diesem Repository bauen:
+
+```sh
+docker build -t caddy-febas .
+```
+
+Beispiel für die `Caddyfile`:
+
+```caddyfile
+example.com, *.example.com {
+	tls {
+		dns febas {env.FEBAS_CUSTOMER_ID} {env.FEBAS_API_TOKEN}
+	}
+	respond "Hello from Caddy"
+}
+```
+
+`FEBAS_CUSTOMER_ID` und `FEBAS_API_TOKEN` müssen als Umgebungsvariablen im
+Container verfügbar sein. Die Caddy-Konfiguration und das Datenverzeichnis
+`/data` müssen wie beim offiziellen Caddy-Image eingebunden werden.
+In JSON heißen die Felder `customer_id` und `api_token`; auch dort werden
+Caddy-Platzhalter wie `{env.FEBAS_API_TOKEN}` unterstützt.
+
+Alternativ lässt sich das Modul mit `xcaddy` einbauen:
+
+```sh
+xcaddy build --with github.com/MasterZydra/Caddy-Febas-DNS-Module
+```
+
+## Verhalten
+
+Anfragen werden per HTTPS-POST an `dns.php` gesendet. Beim Löschen wird immer
+der konkrete, nicht leere TXT-Wert übergeben; andere Werte bleiben erhalten.
+Ein bereits vorhandener identischer Wert wird von Febas beim Hinzufügen als
+erfolgreich behandelt und beim Cleanup gelöscht. Mehrere verschiedene Werte
+unter demselben Namen werden unterstützt.
+
+Febas verwendet standardmäßig TTL 300 Sekunden; explizite TTL-Werte müssen
+zwischen 60 und 86400 ganzen Sekunden liegen. Mehrere Datensätze werden
+einzeln und nicht atomar verarbeitet. Bei einem Fehler können vorherige
+Änderungen bereits durchgeführt worden sein. Das Modul unterstützt weder
+allgemeine Zonenverwaltung noch das Löschen aller Werte eines Namens.
