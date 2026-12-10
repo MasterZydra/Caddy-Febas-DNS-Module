@@ -57,3 +57,4 @@ jobs:
         with:
           package: caddy-febas-dns-module
           delete-tags: 'sha-*'
+          delete-untagged: true
