@@ -14,7 +14,19 @@ TXT-Einträge. Caddy übernimmt die Propagationsprüfung und das Cleanup.
 
 ## Docker
 
-Das Image aus diesem Repository bauen:
+Das Image wird bei Änderungen an `main` und bei Tags mit Präfix `v` nach
+`ghcr.io/masterzydra/caddy-febas-dns-module` veröffentlicht. `latest` folgt
+`main`; zusätzlich gibt es Tags für die jeweilige Git-Commit-SHA und für
+Versionstags. Pull Requests bauen das Image, veröffentlichen es aber nicht.
+Der Workflow kann auch manuell gestartet werden.
+
+```sh
+docker pull ghcr.io/masterzydra/caddy-febas-dns-module:latest
+```
+
+Die Sichtbarkeit des GHCR-Pakets wird in den GitHub-Paketeinstellungen
+festgelegt; für ein privates Paket ist eine Anmeldung erforderlich.
+Alternativ lässt sich das Image lokal bauen:
 
 ```sh
 docker build -t caddy-febas .
