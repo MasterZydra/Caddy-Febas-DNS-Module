@@ -21,6 +21,12 @@ das Image, veröffentlichen es aber nicht. Bei Veröffentlichungen löscht der
 Workflow außerdem alle vorhandenen Image-Tags mit Präfix `sha-`. Er kann auch
 manuell gestartet werden.
 
+Ungetaggte GHCR-Versionen mit `sha256`-Digest sind nicht automatisch alte
+Images: Sie können zu einem getaggten Image gehören. Der manuelle Workflow
+**Preview untagged GHCR cleanup** zeigt im Trockenlauf an, welche ungetaggten
+Images bereinigt würden; er löscht nichts. Verknüpfte Manifeste und
+Attestierungen werden dabei von der Auswahl ausgenommen.
+
 ```sh
 docker pull ghcr.io/masterzydra/caddy-febas-dns-module:latest
 ```

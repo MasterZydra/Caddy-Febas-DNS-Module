@@ -1,0 +1,19 @@
+name: Preview untagged GHCR cleanup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Preview deletion of untagged images
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b
+        with:
+          package: caddy-febas-dns-module
+          delete-untagged: true
+          dry-run: true
