@@ -101,3 +101,23 @@ zwischen 60 und 86400 ganzen Sekunden liegen. Mehrere Datensätze werden
 einzeln und nicht atomar verarbeitet. Bei einem Fehler können vorherige
 Änderungen bereits durchgeführt worden sein. Das Modul unterstützt weder
 allgemeine Zonenverwaltung noch das Löschen aller Werte eines Namens.
+
+## Automatische Caddy-Updates
+
+Der Workflow `Update Caddy` prüft täglich und bei manuellem Start das neueste
+stabile Caddy-v2-Release. Sobald die passenden Builder- und Laufzeit-Images sowie
+das Go-Modul verfügbar sind, aktualisiert er die Versionen, führt
+`go test ./...` und einen Docker-Build aus und pusht bei Erfolg einen Commit
+und den Caddy-Versionstag nach `main`. Falls ein Artefakt noch fehlt oder eine
+Prüfung fehlschlägt, wird nichts gepusht; der nächste Lauf versucht es erneut.
+Bereits vorhandene Tags werden nicht überschrieben.
+Nach dem Push erstellt der Workflow ein GitHub-Release mit der Versionsnummer
+als Namen und automatisch generierten Release Notes. Schlägt die Erstellung
+fehl, wird sie beim nächsten Workflow-Lauf erneut versucht.
+
+Für den Push muss das Repository-Secret `CADDY_UPDATE_TOKEN` einen Token mit
+Schreibzugriff auf Repository-Inhalte enthalten, der auch auf `main` pushen
+darf. Ein Fine-grained Personal Access Token mit `Contents: Read and write`
+ist geeignet. Der Token ist nötig, damit der Push den bestehenden Workflow zur
+Image-Veröffentlichung auslöst.
+Branch-Schutzregeln müssen den direkten Push des Token-Inhabers erlauben.

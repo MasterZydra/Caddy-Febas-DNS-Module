@@ -1,0 +1,166 @@
+name: Update Caddy
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-caddy
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require an update token
+        env:
+          UPDATE_TOKEN: ${{ secrets.CADDY_UPDATE_TOKEN }}
+        run: |
+          if [[ -z "$UPDATE_TOKEN" ]]; then
+            echo "::error::Set the CADDY_UPDATE_TOKEN repository secret before running this workflow."
+            exit 1
+          fi
+
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          token: ${{ secrets.CADDY_UPDATE_TOKEN }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Check latest Caddy release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(curl --fail-with-body --silent --show-error --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/caddyserver/caddy/releases/latest | jq -er '.tag_name')"
+          current="$(go list -m -f '{{.Version}}' github.com/caddyserver/caddy/v2)"
+          if [[ ! "$version" =~ ^v2\.[0-9]+\.[0-9]+$ || ! "$current" =~ ^v2\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected stable Caddy v2 versions, got release $version and dependency $current."
+            exit 1
+          fi
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == "$current" || "$(printf '%s\n' "$version" "$current" | sort -V | tail -n 1)" != "$version" ]]; then
+            echo "Caddy $current is already up to date (latest release: $version)."
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Recover missing update release
+        env:
+          VERSION: ${{ steps.release.outputs.current }}
+          GH_TOKEN: ${{ secrets.CADDY_UPDATE_TOKEN }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" > /dev/null; then
+            git fetch --depth=1 origin "refs/tags/$VERSION:refs/tags/$VERSION"
+          else
+            status=$?
+            if [[ "$status" -eq 2 ]]; then
+              echo "No tag for $VERSION; no update release to recover."
+              exit 0
+            fi
+            echo "::error::Could not check whether tag $VERSION exists."
+            exit "$status"
+          fi
+          commit="$(git log -1 --format='%s%n%ae' "refs/tags/$VERSION")"
+          if [[ "$commit" != "$(printf 'Update Caddy to %s\n41898282+github-actions[bot]@users.noreply.github.com' "$VERSION")" ]]; then
+            echo "Tag $VERSION was not created by the update workflow."
+            exit 0
+          fi
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            echo "Release $VERSION already exists."
+          else
+            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "$VERSION" --generate-notes
+          fi
+
+      - name: Check release artifacts
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          image_version="${VERSION#v}"
+          docker manifest inspect "caddy:$image_version-builder" > /dev/null
+          docker manifest inspect "caddy:$image_version" > /dev/null
+          go mod download "github.com/caddyserver/caddy/v2@$VERSION"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" > /dev/null; then
+            echo "::error::Tag $VERSION already exists; refusing to overwrite it."
+            exit 1
+          else
+            status=$?
+            if [[ "$status" -ne 2 ]]; then
+              echo "::error::Could not check whether tag $VERSION exists."
+              exit "$status"
+            fi
+          fi
+
+      - name: Update Caddy versions
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          CURRENT: ${{ steps.release.outputs.current }}
+        run: |
+          old="${CURRENT#v}"
+          new="${VERSION#v}"
+          for line in \
+            "FROM caddy:$old-builder AS builder" \
+            "FROM caddy:$old" \
+            "RUN xcaddy build $CURRENT --with github.com/MasterZydra/Caddy-Febas-DNS-Module=."; do
+            if [[ "$(grep -Fxc "$line" Dockerfile)" != 1 ]]; then
+              echo "::error::Dockerfile does not contain exactly one expected line: $line"
+              exit 1
+            fi
+          done
+          sed -i \
+            -e "s|^FROM caddy:$old-builder AS builder$|FROM caddy:$new-builder AS builder|" \
+            -e "s|^FROM caddy:$old$|FROM caddy:$new|" \
+            -e "s|^RUN xcaddy build $CURRENT --with |RUN xcaddy build $VERSION --with |" \
+            Dockerfile
+          go get "github.com/caddyserver/caddy/v2@$VERSION"
+          go mod tidy
+          if [[ "$(go list -m -f '{{.Version}}' github.com/caddyserver/caddy/v2)" != "$VERSION" ]]; then
+            echo "::error::Go did not select Caddy $VERSION."
+            exit 1
+          fi
+
+      - name: Run Go tests
+        if: steps.release.outputs.version != ''
+        run: go test ./...
+
+      - name: Test Docker build
+        if: steps.release.outputs.version != ''
+        run: docker build --tag caddy-febas-update:test .
+
+      - name: Commit and push update
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Dockerfile go.mod go.sum
+          git commit -m "Update Caddy to $VERSION" \
+            -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+          git tag "$VERSION"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$VERSION"
+
+      - name: Create GitHub release
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          GH_TOKEN: ${{ secrets.CADDY_UPDATE_TOKEN }}
+        run: |
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$VERSION" --generate-notes
