@@ -35,12 +35,20 @@ docker build -t caddy-febas .
 
 Beispiel für die `Caddyfile`:
 
+> **Hinweis:** `propagation_delay 2m` ist notwendig, da die Veröffentlichung bei
+> Febas eine Weile dauern kann – auch wenn Caddys Propagationsprüfung den Eintrag
+> bereits erkennt.
+
 ```caddyfile
-example.com, *.example.com {
-	tls {
-		dns febas {env.FEBAS_CUSTOMER_ID} {env.FEBAS_API_TOKEN}
-	}
-	respond "Hello from Caddy"
+{
+    cert_issuer acme {
+        dns febas {env.FEBAS_CUSTOMER_ID} {env.FEBAS_API_TOKEN}
+        propagation_delay 2m
+    }
+}
+
+my-app.my-domain.com {
+    reverse_proxy my-app:8080
 }
 ```
 
@@ -49,6 +57,30 @@ Container verfügbar sein. Die Caddy-Konfiguration und das Datenverzeichnis
 `/data` müssen wie beim offiziellen Caddy-Image eingebunden werden.
 In JSON heißen die Felder `customer_id` und `api_token`; auch dort werden
 Caddy-Platzhalter wie `{env.FEBAS_API_TOKEN}` unterstützt.
+
+Beispiel für `docker-composer.yml`:
+
+```yaml
+services:
+    caddy:
+        image: ghcr.io/masterzydra/caddy-febas-dns-module:latest
+        container_name: caddy
+
+        environment:
+            FEBAS_CUSTOMER_ID: "${FEBAS_CUSTOMER_ID:?Set FEBAS_CUSTOMER_ID in .env}"
+            FEBAS_API_TOKEN: "${FEBAS_API_TOKEN:?Set FEBAS_API_TOKEN in .env}"
+
+        ...
+```
+
+Beispiel für `.env`
+
+```env
+# Febas customer ID and API token (not the order token)
+FEBAS_CUSTOMER_ID="1234"
+FEBAS_API_TOKEN="abcdefghijklmnopqrstuvw"
+```
+
 
 Alternativ lässt sich das Modul mit `xcaddy` einbauen:
 
