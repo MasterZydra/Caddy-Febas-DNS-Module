@@ -16,9 +16,10 @@ TXT-Einträge. Caddy übernimmt die Propagationsprüfung und das Cleanup.
 
 Das Image wird bei Änderungen an `main` und bei Tags mit Präfix `v` nach
 `ghcr.io/masterzydra/caddy-febas-dns-module` veröffentlicht. `latest` folgt
-`main`; zusätzlich gibt es Tags für die jeweilige Git-Commit-SHA und für
-Versionstags. Pull Requests bauen das Image, veröffentlichen es aber nicht.
-Der Workflow kann auch manuell gestartet werden.
+`main`; Versionstags werden als Image-Tags übernommen. Pull Requests bauen
+das Image, veröffentlichen es aber nicht. Bei Veröffentlichungen löscht der
+Workflow außerdem alle vorhandenen Image-Tags mit Präfix `sha-`. Er kann auch
+manuell gestartet werden.
 
 ```sh
 docker pull ghcr.io/masterzydra/caddy-febas-dns-module:latest

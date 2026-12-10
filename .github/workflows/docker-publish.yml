@@ -33,7 +33,6 @@ jobs:
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=ref,event=tag
-            type=sha,format=long
           flavor: latest=false
 
       - name: Log in to GitHub Container Registry
@@ -51,3 +50,9 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Delete old SHA image tags
+        if: github.event_name != 'pull_request'
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b
+        with:
+          delete-tags: 'sha-*'
